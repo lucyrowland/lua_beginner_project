@@ -3,14 +3,14 @@ local scores = {}
 points = {
     ["1"] = 100,
     ["5"] = 50,
-    ["3x1"] = 1000,
-    ["3x2"] = 200,
-    ["3x3"] = 300,
-    ["3x4"] = 400,
-    ["3x5"] = 500,
-    ["3x6"] = 600,
-    ["4x1"] = 2000,
-    ["4x2"] = 400,
+    ["1,1,1"] = 1000,
+    ["2,2,2"] = 200,
+    ["3,3,3"] = 300,
+    ["4,4,4"] = 400,
+    ["5,5,5"] = 500,
+    ["6,6,6,6"] = 600,
+    ["1,1,1,1"] = 2000,
+    ["2,2,2,2"] = 400,
     ["4x3"] = 600,
     ["4x4"] = 800,
     ["4x5"] = 1000,
@@ -27,10 +27,20 @@ points = {
     ["6x4"] = 3200,
     ["6x5"] = 4000,
     ["6x6"] = 4800,
-    ["straight"] = 1500,
-    ["three_pairs"] = 1500,
-    ["two_triplets"] = 2500,
-    ["four_and_pair"] = 1500,
-    ["six_of_a_kind"] = 3000,
+    ["1,2,3,4,5"] = 500,
+    ["2,3,4,5,6"] = 750,
+    ["1,2,3,4,5,6"] = 1500,
 }
 
+function scores.get_score(dice_values)
+    table.sort(dice_values)
+    local key = table.concat(dice_values, ",")
+    return points[key] or 0
+end
+
+function scores.add_score(current_score, locked_in_dice)
+    local score = scores.get_score(locked_in_dice)
+    return current_score + score
+end
+
+return scores

@@ -26,7 +26,10 @@ function love.load()
 
     -- Load the shader
     bg_shader = require("bg_shader")
-    cloud_time = 0  
+    cloud_time = 0
+
+    scoring_system = require("scoring")
+    current_score = 0 
 
 
     tick = require("lib/tick")
@@ -78,6 +81,10 @@ function love.load()
     end
 
     roll_button.onClick = function()
+
+        if scored_hand > 0 then
+            scoring_system.add_score(current_score, held_dice)
+        end
         
         -- roll all dice and update their displayed values
         for i, d in ipairs(Dice_list) do
@@ -137,7 +144,7 @@ function findPosition(x, y)
     return nil  -- Return nil if no match found
 end
 
- 
+
 
 function love.keypressed(key, scancode, isrepeat)
     -- Handle special keys first
@@ -167,7 +174,12 @@ function love.keypressed(key, scancode, isrepeat)
             local die = Dice_list[die_index]
             
             held_dice = die.obj:keep(die)
-            addDebugMessage("Held dice: " .. table.concat(held_dice, ", "))
+    
+            addDebugMessage("Held dice: " .. table.concat(held_dice, ","))
+            if scoring_system.get_score(held_dice) > 0 then
+                scored_hand = scoring_system.get_score(held_dice)
+                addDebugMessage("Potential score: " .. scored_hand)
+            end
         end
         return  -- Important: exit after handling
     end
@@ -260,7 +272,7 @@ function love.draw()
 
     love.graphics.setFont(text_font)
     love.graphics.print("loose games", 500, 100)
-    love.graphics.setLineWidth(2)
+    love.graphics.print("Score: " .. tostring(current_score), screen_width-150, screen_height-50)
     love.graphics.rectangle("line", player_pos.x, player_pos.y, player_pos.width, player_pos.height)
 
     local die_colour = rgb_colour("white")
