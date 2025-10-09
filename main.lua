@@ -1,12 +1,33 @@
 local ButtonManager = require("lib/button")
 roll_time = 0.8
-particle_time = roll_time - 0.07
+particle_time = roll_time - 0.05
+colour_lib = require("lib/colour") 
+
+colour_list = {}
+function add_colours(hex_code, name)
+
+    r,g,b = colour_lib.unpack_rgb(hex_code)
+    colour_list[name] = {r=r, g=g, b=b}
+end
+function rgb_colour(name)
+    colour = colour_list[name]
+    return {colour.r, colour.g, colour.b}
+end
+
+add_colours(0xd161a3, "pink")
+add_colours(0xfffbf5, "cream")
+add_colours(0xffff00, "yellow")
+add_colours(0xfe9955, "orange")
+add_colours(0xffffff, "white")
 
 
 
 function love.load()
 
-    love.graphics.setLineWidth(5)
+    -- Load the shader
+    bg_shader = require("bg_shader")
+    cloud_time = 0  
+
 
     tick = require("lib/tick")
     Object = require("lib/classic")
@@ -20,10 +41,10 @@ function love.load()
     screen_height = love.graphics.getHeight()
 
     text_font = love.graphics.newFont(20)  
-    die_font = love.graphics.newFont(40)
+    die_font = love.graphics.newFont(50)
 
 
-    roll_button = ButtonManager.new("  Xs  Roll Dice", screen_width/2 - 100, screen_height - 100, 100, 50)
+    roll_button = ButtonManager.new("  Roll Dice   ", screen_width/2 - 100, screen_height - 100, 100, 50)
     print("Created roll button at:", roll_button.x, roll_button.y) -- Debug print
 
 
@@ -49,19 +70,18 @@ function love.load()
             y = screen_height/2 - dice.height/2,
             width = dice.width,
             height = dice.height,
-            value = dice.roll_value,
+            value = dice.value,
             flash_timer = 0                        -- Add flash timer
         })
         table.insert(particle_systems, ps)
     end
 
     roll_button.onClick = function()
-        addDebugMessage("Button clicked at: " .. os.time())
         
         -- roll all dice and update their displayed values
         for i, d in ipairs(Dice_list) do
             -- ensure the object exists before calling its method
-            if d.obj then
+            if d.obj and d.held == false then
                 d.value = d.obj:roll()
                 d.flash_timer = roll_time  -- Set flash timer
                 
@@ -116,21 +136,46 @@ function findPosition(x, y)
     return nil  -- Return nil if no match found
 end
 
+ 
 
 function love.keypressed(key, scancode, isrepeat)
-    -- Get current position index or default to 1
-    local current_position_i = 1
+    -- Handle special keys first
+    if key == "escape" then
+        love.event.quit()
+        return
+    end
     
-    -- Find which position we're currently at
+    if key == '`' then 
+        love.event.quit('restart')
+        return
+    end
+    
+    -- Get current position
+    local current_position_i = 1
     for i, pos in ipairs(player_movements) do
         if math.abs(player_pos.x - pos.x) < 1 and math.abs(player_pos.y - pos.y) < 1 then
             current_position_i = i
-            local next_position = inputs[key](current_position_i)
-            player_movement(next_position)
             break
         end
     end
     
+    -- Handle interaction key
+    if key == "e" then 
+        if current_position_i > 1 and current_position_i < 8 then
+            local die_index = current_position_i - 1
+            local die = Dice_list[die_index]
+            
+            held_dice = die.obj:keep(die)
+            addDebugMessage("Held dice: " .. table.concat(held_dice, ", "))
+        end
+        return  -- Important: exit after handling
+    end
+    
+    -- Handle movement keys ONLY if it's a movement key
+    if inputs[key] then
+        local next_position = inputs[key](current_position_i)
+        player_movement(next_position)
+    end
 end
 
 function player_movement(next_position)
@@ -156,6 +201,7 @@ function love.update(dt)
 
     tick.update(dt)
     require("lib/lurker").update()
+    cloud_time = cloud_time + dt
 
     
     -- Update buttons
@@ -196,27 +242,48 @@ function addDebugMessage(message)
     end
 end
 
+function convert_colours(r,g,b)
+    return {r/255*1, g/255*1, b/255*1}  -- return normalized RGBA table 
+end
+
 
 function love.draw()
 
+    
+    -- Apply shader and draw the canvas
+    love.graphics.setShader(bg_shader)
+    bg_shader:send("time", cloud_time)
+    bg_shader:send("resolution", {screen_width, screen_height})
+    love.graphics.rectangle("fill", 0, 0, screen_width, screen_height)
+    love.graphics.setShader()  -- Reset shader
+
     love.graphics.setFont(text_font)
     love.graphics.print("loose games", 500, 100)
+    love.graphics.setLineWidth(2)
     love.graphics.rectangle("line", player_pos.x, player_pos.y, player_pos.width, player_pos.height)
 
-    local yellow = {1, 0.906, 0.408}
-    text_colour = {0,0,0}
-    die_border_colour = {1,1,1}
+    local die_colour = rgb_colour("white")
+    local text_colour = rgb_colour("orange")
+    local die_border_colour = rgb_colour("cream")
+
 
     -- Draw dice first
     for _,die in ipairs(Dice_list) do 
         if die.flash_timer > 0 then
             -- Flash red when timer is active
-            love.graphics.setColor(0, 0, 0)  -- Bright red
-            text_colour = {0,0,0}
-            die_border_colour = {0,0,0}
+            love.graphics.setColor(0, 0, 0, 0)  
+            text_colour = {0,0,0, 0}
+            die_border_colour = {0,0,0, 0}
+        elseif die.held then
+            love.graphics.setColor(0, 1, 0, 1)  -- Green if held
+            text_colour = {1,1,1,1}
+            die_border_colour = {1,1,1,1}
         else
-            love.graphics.setColor(yellow)  -- Normal yellow
+            love.graphics.setColor(die_colour) 
+            text_colour = rgb_colour("orange")
+            die_border_colour = rgb_colour("cream")
         end
+        love.graphics.setLineWidth(10)
         love.graphics.rectangle("fill", die.x, die.y, die.width, die.height)
         love.graphics.setColor(die_border_colour) -- die border
         love.graphics.rectangle("line", die.x, die.y, die.width, die.height)
@@ -247,6 +314,7 @@ function love.draw()
 
     -- Draw debug messages at the very top
     for i, message in ipairs(debug_messages) do
+        love.graphics.setFont(text_font)
         love.graphics.print(message, 10, 10 + (i-1) * 20)
     end
 

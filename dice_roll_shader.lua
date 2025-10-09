@@ -1,5 +1,6 @@
 local M = {} -- Module table
 
+
 function M.createParticleSystem()
     local ok, particleImage = pcall(function()
         return love.graphics.newImage("assets/twirl.png")
@@ -19,9 +20,8 @@ function M.createParticleSystem()
     ps:setSpin(4*math.pi, 4*math.pi)
     ps:setSizes(0.3)
     ps:setColors(
-        1,1,0,0, --yellow
-        1,1,1,1, --red
-        1,1,0,0 --yellow
+        209/255, 97/255, 163/255, 1,  -- Start color (pink)
+        1, 1, 1, 0                     -- End color (white)
     )
     
     return ps
