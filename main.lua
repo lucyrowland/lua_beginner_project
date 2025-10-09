@@ -4,35 +4,6 @@ particle_time = roll_time - 0.07
 
 
 
-
-function createParticleSystem()
-    local ok, particleImage = pcall(function()
-        return love.graphics.newImage("assets/twirl.png")
-    end)
-    
-    if not ok then
-        addDebugMessage("Failed to load particle image!")
-        -- Use a fallback 1x1 white pixel if image fails to load
-        local data = love.image.newImageData(1, 1)
-        data:setPixel(0, 0, 1, 1, 1, 1)
-        particleImage = love.graphics.newImage(data)
-    end
-    local ps = love.graphics.newParticleSystem(particleImage, 100) -- Reduced buffer size
-    
-    -- Configure the particle system with more modest settings
-    ps:setEmissionRate(0) -- Emit particles continuously
-    ps:setParticleLifetime(particle_time) -- Shorter lifetime
-    ps:setSpin(4*math.pi, 4*math.pi)
-    ps:setSizes(0.2)
-    ps:setColors(
-        1,1,0,1, --yellow
-        1,1,1,1, --red
-        1,1,0,0 --yellow
-    )
-    
-    return ps
-end
-
 function love.load()
 
     love.graphics.setLineWidth(5)
@@ -48,8 +19,8 @@ function love.load()
     screen_width = love.graphics.getWidth()
     screen_height = love.graphics.getHeight()
 
-    font = love.graphics.newFont(20)
-    love.graphics.setFont(font)
+    text_font = love.graphics.newFont(20)  
+    die_font = love.graphics.newFont(40)
 
 
     roll_button = ButtonManager.new("  Xs  Roll Dice", screen_width/2 - 100, screen_height - 100, 100, 50)
@@ -60,13 +31,17 @@ function love.load()
     Dice_list = {}
     particle_systems = {}
     local n_dice = 6
+    
+    -- Load shader module once outside the loop
+    local shader = require "dice_roll_shader"
 
     local die_spacing = screen_width / (n_dice+1)
 
     for i=1, n_dice do
         -- create a Dice instance using the callable class (classic's __call)
         local dice = Dice()
-        local ps = createParticleSystem()
+        -- Create particle system from the already loaded shader module
+        local ps = shader.createParticleSystem()
         
         table.insert(Dice_list, {
             obj = dice,                            -- keep reference to the object so we can call its methods
@@ -93,11 +68,9 @@ function love.load()
                 -- Clear any existing particles and emit new ones
                 local ps = particle_systems[i]
                 if ps then
-                    addDebugMessage("Emitting particles for die " .. i)
                     ps:reset()
                     ps:start() -- Start the system
                     ps:emit(1) -- Smaller burst of particles
-                    addDebugMessage("Die " .. i .. " position: " .. d.x .. "," .. d.y)
                 end
             end
         end
@@ -182,7 +155,7 @@ end
 function love.update(dt)
 
     tick.update(dt)
-    
+    require("lib/lurker").update()
 
     
     -- Update buttons
@@ -208,15 +181,11 @@ function love.update(dt)
 end
 
 function love.mousepressed(x, y, button)
-    addDebugMessage("Mouse pressed at: " .. x .. "," .. y)
     local clicked = ButtonManager.mousepressed(x, y, button)
-    addDebugMessage("Button clicked: " .. tostring(clicked))
 end
 
 function love.mousereleased(x, y, button)
-    addDebugMessage("Mouse released at: " .. x .. "," .. y)
     local released = ButtonManager.mousereleased(x, y, button)
-    addDebugMessage("Button released: " .. tostring(released))
 end
 
 -- Function to add debug messages that will show on screen
@@ -230,7 +199,7 @@ end
 
 function love.draw()
 
-    
+    love.graphics.setFont(text_font)
     love.graphics.print("loose games", 500, 100)
     love.graphics.rectangle("line", player_pos.x, player_pos.y, player_pos.width, player_pos.height)
 
@@ -251,10 +220,12 @@ function love.draw()
         love.graphics.rectangle("fill", die.x, die.y, die.width, die.height)
         love.graphics.setColor(die_border_colour) -- die border
         love.graphics.rectangle("line", die.x, die.y, die.width, die.height)
+
+        love.graphics.setFont(die_font)
     
         local text = tostring(die.value)
-        local textWidth = font:getWidth(text)
-        local textHeight = font:getHeight(text)
+        local textWidth = die_font:getWidth(text)
+        local textHeight = die_font:getHeight(text)
         local textX = die.x + (die.width - textWidth) / 2
         local textY = die.y + (die.height - textHeight) / 2
 
