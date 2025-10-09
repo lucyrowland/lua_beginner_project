@@ -71,7 +71,8 @@ function love.load()
             width = dice.width,
             height = dice.height,
             value = dice.value,
-            flash_timer = 0                        -- Add flash timer
+            flash_timer = 0,
+            held = false
         })
         table.insert(particle_systems, ps)
     end
