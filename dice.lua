@@ -44,6 +44,9 @@ function Dice:new(sides)
 end
 
 function Dice:roll()
+  if self.state == "locked" then
+      return self.value -- Do not change value if held
+  end
   local side_index = love.math.random(1, self.sides)
   self.value = self.range[side_index]
   return self.value

@@ -16,7 +16,7 @@ function M.createParticleSystem()
     
     -- Configure the particle system with more modest settings
     ps:setEmissionRate(0) -- Emit particles continuously
-    ps:setParticleLifetime(particle_time) -- Shorter lifetime
+    ps:setParticleLifetime(ParticleTime) -- Shorter lifetime
     ps:setSpin(4*math.pi, 4*math.pi)
     ps:setSizes(0.3)
     ps:setColors(

@@ -58,6 +58,8 @@ end
 function scores.get_score()
     return TheScore
 end
-
+function scores.new_game()
+    TheScore = 0
+end
 
 return scores

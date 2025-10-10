@@ -1,8 +1,23 @@
-roll_time = 0.8
-particle_time = roll_time - 0.05
--- top of main.lua
-local ButtonManager   = require("lib/button")
+RollTime = 0.8
+ParticleTime = RollTime - 0.05
 local ColourInventory = require("colour_inventory")
+function Contains(list, value)
+    for _, v in ipairs(list) do
+        if v == value then
+            return true
+        end
+    end
+    return false
+end
+function Filter(t, predicate)
+    local result = {}
+    for i, v in ipairs(t) do
+        if predicate(v, i) then
+            table.insert(result, v)
+        end
+    end
+    return result
+end
 
 
 
@@ -27,23 +42,21 @@ function love.load()
     screen_width = love.graphics.getWidth()
     screen_height = love.graphics.getHeight()
 
+    controls_font = love.graphics.newFont(14)
     text_font = love.graphics.newFont(20)  
     die_font = love.graphics.newFont(50)
+    -- Load shader module once outside the loop
+    local shader = require "dice_roll_shader"
 
-
-    roll_button = ButtonManager.new("  Roll Dice   ", screen_width/2 - 100, screen_height - 100, 100, 50)
-    print("Created roll button at:", roll_button.x, roll_button.y) -- Debug print
 
 
     -- Initialize dice and their particle systems
     Dice_list = {}
     particle_systems = {}
     local n_dice = 6
-    
-    -- Load shader module once outside the loop
-    local shader = require "dice_roll_shader"
-
     local die_spacing = screen_width / (n_dice+1)
+    HeldDiceText = {0,0,0,0,0,0}
+    
 
     for i=1, n_dice do
         -- create a Dice instance using the callable class (classic's __call)
@@ -59,34 +72,13 @@ function love.load()
             height = dice.height,
             value = dice.value,
             flash_timer = 0,
-            held = false
+            held = false, 
+            state = "free", -- can be free, locked, or held
+            val = dice.value  -- store the current value for scoring purposes
         })
         table.insert(particle_systems, ps)
     end
 
-    roll_button.onClick = function()
-
-        if scored_hand > 0 then
-            scoring_system.add_score(current_score, held_dice)
-        end
-        
-        -- roll all dice and update their displayed values
-        for i, d in ipairs(Dice_list) do
-            -- ensure the object exists before calling its method
-            if d.obj and d.held == false then
-                d.value = d.obj:roll()
-                d.flash_timer = roll_time  -- Set flash timer
-                
-                -- Clear any existing particles and emit new ones
-                local ps = particle_systems[i]
-                if ps then
-                    ps:reset()
-                    ps:start() -- Start the system
-                    ps:emit(1) -- Smaller burst of particles
-                end
-            end
-        end
-    end
 
     draw_objects = {
         loose_games_title = {x=500, y=100, text="loose games"}
@@ -128,8 +120,62 @@ function findPosition(x, y)
     return nil  -- Return nil if no match found
 end
 
+function roll_and_reset()
+    local rolled = false
+    rolled_values = {}
+    -- roll all dice and update their displayed values
+    local dice_to_roll = Filter(Dice_list, function(die) return die.state == "free" end)
+    for i, d in ipairs(dice_to_roll) do
+        rolled = true
+        d.value = d.obj:roll()
+        table.insert(rolled_values, d.value)
+        d.flash_timer = RollTime  -- Set flash timer
+        -- Clear any existing particles and emit new ones
+        local ps = particle_systems[i]
+        if ps then
+            ps:reset()
+            ps:start() -- Start the system
+            ps:emit(1) -- Smaller burst of particles
+        end
+    end
 
-held_dice_txt = {0,0,0,0,0,0}
+    if not rolled then
+        addDebugMessage("Round over: no dice to roll")
+        return
+    elseif not possible_score(rolled_values) then
+        addDebugMessage("No scoring dice in roll: " .. table.concat(rolled_values, ","))
+        -- Reset all dice to free state
+        for _, die in ipairs(Dice_list) do
+            die.state = "free"
+            die.held = false
+        end
+        roll_and_reset()
+    else
+        addDebugMessage("Rolled: " .. table.concat(rolled_values, ","))
+    end
+end
+
+function pass_round()
+    addDebugMessage("Passing turn, resetting all dice")
+    for _, die in ipairs(Dice_list) do
+        die.state = "free"
+        die.held = false
+    end
+    roll_and_reset()
+end
+
+function possible_score(rolled_values)
+    local valid_roll = false
+    if scoring_system.sample_score(rolled_values) > 0 then
+        valid_roll = true
+    elseif Contains(rolled_values, 1) or Contains(rolled_values, 5) then
+        valid_roll = true
+    end
+
+    return valid_roll
+end
+
+
 function love.keypressed(key, scancode, isrepeat)
     -- Handle special keys first
     if key == "escape" then
@@ -158,37 +204,67 @@ function love.keypressed(key, scancode, isrepeat)
             local die_index = current_position_i - 1
             local die = Dice_list[die_index]
             
-            if not die.held then
+            if die.state ~= "locked" then
+                if die.held then
+                    table.remove(HeldDiceText, die_index)
+                    die.state = "free"
+                    die.held = false
+                    
+                else
+                    table.insert(HeldDiceText, die_index, die.value)
+                    die.state = 'held'
+                    die.held = true
+                end
 
-                table.insert(held_dice_txt,die_index, die.value)
-                die.state = 'held'
-                die.held = true
-            else
-                table.remove(held_dice_txt,die_index, die.value)
-                die.state = "free"
-                die.held = false
-            end
 
-            
-            addDebugMessage("Held dice: " .. table.concat(held_dice_txt, ","))
-            if scoring_system.sample_score(held_dice_txt) > 0 then
-                local potential_score = scoring_system.sample_score(held_dice_txt)
-                addDebugMessage("Potential score: " .. potential_score)
+                addDebugMessage("Held dice: " .. table.concat(HeldDiceText, ","))
+                if scoring_system.sample_score(HeldDiceText) > 0 then
+                    local potential_score = scoring_system.sample_score(HeldDiceText)
+                    addDebugMessage("Potential score: " .. potential_score)
+                end
             end
         end
         return  -- Important: exit after handling
     end
 
-    if key == "h" then
+
+    if key == "r" then
         local scored_val = {}
-        for die in Dice_list do 
-            if die.state == "held" then
-                die.state = "locked"
-                die.held = false
-                table.insert(scored_val,die.val)
-            end
+        local dice_filtered = Filter(Dice_list, function(die) return die.state == "held" end)
+        for _, die in ipairs(dice_filtered) do
+            die.state = "locked"
+            die.held = false
+            table.insert(scored_val,die.val)
         end
-        scoring_system.add_score(scored_val)
+        scoring_system.add_score(HeldDiceText)
+        roll_and_reset()
+        HeldDiceText = {0,0,0,0,0,0}
+        return
+    end
+
+    if key == "p" then
+        local scored_val_pass = {}
+        local dice_filtered_pass = Filter(Dice_list, function(die) return die.state == "held" end)
+        for _, die in ipairs(dice_filtered_pass) do
+            die.state = "locked"
+            die.held = false
+            table.insert(scored_val_pass,die.val)
+        end
+        scoring_system.add_score(HeldDiceText)
+        pass_round()
+        HeldDiceText = {0,0,0,0,0,0}
+        return  -- Important: exit after handling
+    end
+    if key == "x" then
+        addDebugMessage("New game: resetting score and dice")
+        scoring_system.new_game()
+        HeldDiceText = {0,0,0,0,0,0}
+        for _, die in ipairs(Dice_list) do
+            die.state = "free"
+            die.held = false
+        end
+        roll_and_reset()
+        return  -- Important: exit after handling
     end
     
     -- Handle movement keys ONLY if it's a movement key
@@ -224,9 +300,6 @@ function love.update(dt)
     cloud_time = cloud_time + dt
 
     
-    -- Update buttons
-    ButtonManager.update(dt)
-    
     -- Update particle systems and flash timers
     for i, ps in ipairs(particle_systems) do
         local die = Dice_list[i]
@@ -244,14 +317,6 @@ function love.update(dt)
         end
     end
 
-end
-
-function love.mousepressed(x, y, button)
-    local clicked = ButtonManager.mousepressed(x, y, button)
-end
-
-function love.mousereleased(x, y, button)
-    local released = ButtonManager.mousereleased(x, y, button)
 end
 
 -- Function to add debug messages that will show on screen
@@ -338,12 +403,18 @@ function love.draw()
 
     -- Draw UI elements last
     love.graphics.setColor(1, 1, 1)
-    ButtonManager.draw()
-
     -- Draw debug messages at the very top
     for i, message in ipairs(debug_messages) do
         love.graphics.setFont(text_font)
         love.graphics.print(message, 10, 10 + (i-1) * 20)
     end
+
+
+    love.graphics.setFont(controls_font)
+    love.graphics.print("Use WASD to move the selector", 50, screen_height - 30)
+    love.graphics.print("Press E to hold/release a die", 50, screen_height - 90)
+    love.graphics.print("Press R to lock in held dice and roll again", 50, screen_height - 150)
+    love.graphics.print("Press P to lock in held dice and pass turn", 50, screen_height - 120)
+    love.graphics.print("Press X to start a new game", 50, screen_height - 60)
 
 end
