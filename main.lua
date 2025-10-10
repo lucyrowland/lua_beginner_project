@@ -1,24 +1,8 @@
-local ButtonManager = require("lib/button")
 roll_time = 0.8
 particle_time = roll_time - 0.05
-colour_lib = require("lib/colour") 
-
-colour_list = {}
-function add_colours(hex_code, name)
-
-    r,g,b = colour_lib.unpack_rgb(hex_code)
-    colour_list[name] = {r=r, g=g, b=b}
-end
-function rgb_colour(name)
-    colour = colour_list[name]
-    return {colour.r, colour.g, colour.b}
-end
-
-add_colours(0xd161a3, "pink")
-add_colours(0xfffbf5, "cream")
-add_colours(0xffff00, "yellow")
-add_colours(0xfe9955, "orange")
-add_colours(0xffffff, "white")
+-- top of main.lua
+local ButtonManager   = require("lib/button")
+local ColourInventory = require("colour_inventory")
 
 
 
@@ -145,7 +129,7 @@ function findPosition(x, y)
 end
 
 
-
+held_dice_txt = {0,0,0,0,0,0}
 function love.keypressed(key, scancode, isrepeat)
     -- Handle special keys first
     if key == "escape" then
@@ -168,20 +152,43 @@ function love.keypressed(key, scancode, isrepeat)
     end
     
     -- Handle interaction key
+   
     if key == "e" then 
         if current_position_i > 1 and current_position_i < 8 then
             local die_index = current_position_i - 1
             local die = Dice_list[die_index]
             
-            held_dice = die.obj:keep(die)
-    
-            addDebugMessage("Held dice: " .. table.concat(held_dice, ","))
-            if scoring_system.get_score(held_dice) > 0 then
-                scored_hand = scoring_system.get_score(held_dice)
-                addDebugMessage("Potential score: " .. scored_hand)
+            if not die.held then
+
+                table.insert(held_dice_txt,die_index, die.value)
+                die.state = 'held'
+                die.held = true
+            else
+                table.remove(held_dice_txt,die_index, die.value)
+                die.state = "free"
+                die.held = false
+            end
+
+            
+            addDebugMessage("Held dice: " .. table.concat(held_dice_txt, ","))
+            if scoring_system.sample_score(held_dice_txt) > 0 then
+                local potential_score = scoring_system.sample_score(held_dice_txt)
+                addDebugMessage("Potential score: " .. potential_score)
             end
         end
         return  -- Important: exit after handling
+    end
+
+    if key == "h" then
+        local scored_val = {}
+        for die in Dice_list do 
+            if die.state == "held" then
+                die.state = "locked"
+                die.held = false
+                table.insert(scored_val,die.val)
+            end
+        end
+        scoring_system.add_score(scored_val)
     end
     
     -- Handle movement keys ONLY if it's a movement key
@@ -267,50 +274,58 @@ function love.draw()
     love.graphics.setShader(bg_shader)
     bg_shader:send("time", cloud_time)
     bg_shader:send("resolution", {screen_width, screen_height})
+    love.graphics.setLineWidth(3)
     love.graphics.rectangle("fill", 0, 0, screen_width, screen_height)
     love.graphics.setShader()  -- Reset shader
 
     love.graphics.setFont(text_font)
     love.graphics.print("loose games", 500, 100)
-    love.graphics.print("Score: " .. tostring(current_score), screen_width-150, screen_height-50)
+    love.graphics.print("Score: " .. tostring(scoring_system.get_score()), screen_width-150, screen_height-50)
     love.graphics.rectangle("line", player_pos.x, player_pos.y, player_pos.width, player_pos.height)
 
-    local die_colour = rgb_colour("white")
-    local text_colour = rgb_colour("orange")
-    local die_border_colour = rgb_colour("cream")
+    local die_colour = ColourInventory.rgb_colour("white")
+    local text_colour = ColourInventory.rgb_colour("orange")
+    local die_border_colour = ColourInventory.rgb_colour("cream")
+    local text_colour = ColourInventory.rgb_colour("purple_text")
+    local die_border_colour = ColourInventory.rgb_colour("purple_border")
+    local die_colour1 = ColourInventory.rgb_colour("cream_die")
+
+    local die_colour = {die_colour1[1], die_colour1[2], die_colour1[3], 0.7}
 
 
     -- Draw dice first
-    for _,die in ipairs(Dice_list) do 
-        if die.flash_timer > 0 then
-            -- Flash red when timer is active
-            love.graphics.setColor(0, 0, 0, 0)  
-            text_colour = {0,0,0, 0}
-            die_border_colour = {0,0,0, 0}
-        elseif die.held then
-            love.graphics.setColor(0, 1, 0, 1)  -- Green if held
-            text_colour = {1,1,1,1}
-            die_border_colour = {1,1,1,1}
-        else
-            love.graphics.setColor(die_colour) 
-            text_colour = rgb_colour("orange")
-            die_border_colour = rgb_colour("cream")
+    for _,die in ipairs(Dice_list) do
+        if die.state ~= "locked" then
+            local text_colour = ColourInventory.rgb_colour("purple_text")
+            local die_border_colour = ColourInventory.rgb_colour("purple_border")
+            local die_colour1 = ColourInventory.rgb_colour("cream_die")
+            if die.flash_timer > 0 then
+                -- Flash red when timer is active
+                love.graphics.setColor(0, 0, 0, 0)  
+                text_colour = {0,0,0, 0}
+                die_border_colour = {0,0,0, 0}
+            elseif die.held then
+                love.graphics.setColor(0, 0, 0, 0)  
+                text_colour = {1,1,1,0.7}
+            else
+                love.graphics.setColor(die_colour)  -- Normal colour
+            end
+            love.graphics.setLineWidth(10)
+            love.graphics.rectangle("fill", die.x, die.y, die.width, die.height)
+            love.graphics.setColor(die_border_colour) -- die border
+            love.graphics.rectangle("line", die.x, die.y, die.width, die.height)
+
+            love.graphics.setFont(die_font)
+        
+            local text = tostring(die.value)
+            local textWidth = die_font:getWidth(text)
+            local textHeight = die_font:getHeight(text)
+            local textX = die.x + (die.width - textWidth) / 2
+            local textY = die.y + (die.height - textHeight) / 2
+
+            love.graphics.setColor(text_colour) -- Set text colour
+            love.graphics.print(text, textX, textY)
         end
-        love.graphics.setLineWidth(10)
-        love.graphics.rectangle("fill", die.x, die.y, die.width, die.height)
-        love.graphics.setColor(die_border_colour) -- die border
-        love.graphics.rectangle("line", die.x, die.y, die.width, die.height)
-
-        love.graphics.setFont(die_font)
-    
-        local text = tostring(die.value)
-        local textWidth = die_font:getWidth(text)
-        local textHeight = die_font:getHeight(text)
-        local textX = die.x + (die.width - textWidth) / 2
-        local textY = die.y + (die.height - textHeight) / 2
-
-        love.graphics.setColor(text_colour) -- Set text colour
-        love.graphics.print(text, textX, textY)
     end
 
     -- Draw particle systems with additive blending for extra brightness
