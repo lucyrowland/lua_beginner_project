@@ -371,7 +371,8 @@ function love.draw()
 
     love.graphics.setFont(text_font)
     love.graphics.print("loose games", 500, 100)
-    love.graphics.print("Score: " .. tostring(scoring_system.get_score()), screen_width-150, screen_height-50)
+    love.graphics.print("Score: " .. tostring(scoring_system.get_score()), screen_width-150, screen_height-100)
+    love.graphics.print("Round Score: " .. tostring(scoring_system.get_scoreRound()), screen_width/2-75, Dice_list[1].y-60)
     love.graphics.rectangle("line", player_pos.x, player_pos.y, player_pos.width, player_pos.height)
 
     local die_colour = ColourInventory.rgb_colour("white")
