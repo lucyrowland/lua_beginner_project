@@ -1,5 +1,8 @@
 RollTime = 0.8
 ParticleTime = RollTime - 0.05
+Bust = false
+BustTime = 0
+Rolled = false
 local ColourInventory = require("colour_inventory")
 function Contains(list, value)
     for _, v in ipairs(list) do
@@ -175,6 +178,8 @@ function roll_and_reset(state)
         return
     elseif not possible_score() then
         addDebugMessage("No scoring dice in roll: " .. table.concat(RolledValues, ","))
+        Bust = true
+        BustTime = 2
         -- Reset all dice to free state
         for _, die in ipairs(Dice_list) do
             die.state = "free"
@@ -325,7 +330,10 @@ function love.update(dt)
     require("lib/lurker").update()
     cloud_time = cloud_time + dt
 
-    
+
+    if BustTime > 0 then
+        BustTime = BustTime - dt
+    end
     -- Update particle systems and flash timers
     for i, ps in ipairs(particle_systems) do
         local die = Dice_list[i]
@@ -443,5 +451,18 @@ function love.draw()
     love.graphics.print("Press R to lock in held dice and roll again", 50, screen_height - 150)
     love.graphics.print("Press P to lock in held dice and pass turn", 50, screen_height - 120)
     love.graphics.print("Press X to start a new game", 50, screen_height - 60)
+
+    if BustTime > 0  then
+        local bust_font = love.graphics.newFont(100)
+        love.graphics.setColor(0, 0, 0, 0)
+        text_colour = {0,0,0, 0}
+        die_border_colour = {0,0,0, 0}
+        love.graphics.setFont(bust_font)
+        love.graphics.setColor(1, 0, 0)
+        love.graphics.print("BUST!", screen_width/2 - 200, screen_height/2 + 100)
+        love.graphics.setColor(1, 1, 1)  -- Reset color
+        Bust = false
+        love.graphics.setFont(text_font)
+    end
 
 end
