@@ -120,55 +120,80 @@ function findPosition(x, y)
     return nil  -- Return nil if no match found
 end
 
-function roll_and_reset()
-    local rolled = false
-    rolled_values = {}
-    -- roll all dice and update their displayed values
-    local dice_to_roll = Filter(Dice_list, function(die) return die.state == "free" end)
-    for i, d in ipairs(dice_to_roll) do
-        rolled = true
-        d.value = d.obj:roll()
-        table.insert(rolled_values, d.value)
-        d.flash_timer = RollTime  -- Set flash timer
-        -- Clear any existing particles and emit new ones
-        local ps = particle_systems[i]
-        if ps then
-            ps:reset()
-            ps:start() -- Start the system
-            ps:emit(1) -- Smaller burst of particles
+function roll_and_reset(state)
+    -- state can be "pass", "bust", or nil for normal roll
+
+    function GameRoll(temp_Dice_list)
+        RolledValues = {}
+        for i, die in ipairs(temp_Dice_list) do
+            if die.state == "free" then
+                die.value = die.obj:roll()
+                die.flash_timer = RollTime  -- Set flash timer
+                table.insert(RolledValues, die.value)
+                Rolled = true
+
+                local ps = particle_systems[i]
+                if ps then
+                    ps:reset()
+                    ps:start() -- Start the system
+                    ps:emit(1) -- Smaller burst of particles
+                end
+            end
         end
     end
 
-    if not rolled then
+
+    scoring_system.add_scoreRound(Dice_list)
+
+    Rolled = false
+    
+    
+    if state == "pass" then
+        scoring_system.add_scoreTotal()
+        addDebugMessage("Player passed turn")
+        for _, die in ipairs(Dice_list) do
+            die.state = "free"
+            die.held = false
+        end
+        scoring_system.new_round()
+        GameRoll(Dice_list)
+    else -- normal roll
+        GameRoll(Dice_list)
+    end
+
+    for _, d in ipairs(Dice_list) do
+        if d.state == "locked" then
+            d.state = "empty"
+        end
+    end
+
+
+    if not Rolled then
+        scoring_system.add_scoreTotal()
         addDebugMessage("Round over: no dice to roll")
+        scoring_system.new_round()
         return
-    elseif not possible_score(rolled_values) then
-        addDebugMessage("No scoring dice in roll: " .. table.concat(rolled_values, ","))
+    elseif not possible_score() then
+        addDebugMessage("No scoring dice in roll: " .. table.concat(RolledValues, ","))
         -- Reset all dice to free state
         for _, die in ipairs(Dice_list) do
             die.state = "free"
             die.held = false
         end
-        roll_and_reset()
+        GameRoll(Dice_list)
+        scoring_system.new_round()
     else
-        addDebugMessage("Rolled: " .. table.concat(rolled_values, ","))
+        addDebugMessage("Rolled: " .. table.concat(RolledValues, ","))
     end
+
+
 end
 
-function pass_round()
-    addDebugMessage("Passing turn, resetting all dice")
-    for _, die in ipairs(Dice_list) do
-        die.state = "free"
-        die.held = false
-    end
-    roll_and_reset()
-end
-
-function possible_score(rolled_values)
+function possible_score()
     local valid_roll = false
-    if scoring_system.sample_score(rolled_values) > 0 then
+    if scoring_system.possible_score(Dice_list) > 0 then
         valid_roll = true
-    elseif Contains(rolled_values, 1) or Contains(rolled_values, 5) then
+    elseif Contains(RolledValues, 1) or Contains(RolledValues, 5) then
         valid_roll = true
     end
 
@@ -204,22 +229,22 @@ function love.keypressed(key, scancode, isrepeat)
             local die_index = current_position_i - 1
             local die = Dice_list[die_index]
             
-            if die.state ~= "locked" then
+            if die.state ~= "empty" then
                 if die.held then
-                    table.remove(HeldDiceText, die_index)
+                    HeldDiceText[die_index] = 0
                     die.state = "free"
                     die.held = false
                     
                 else
-                    table.insert(HeldDiceText, die_index, die.value)
+                    HeldDiceText[die_index] = die.value
                     die.state = 'held'
                     die.held = true
                 end
 
 
                 addDebugMessage("Held dice: " .. table.concat(HeldDiceText, ","))
-                if scoring_system.sample_score(HeldDiceText) > 0 then
-                    local potential_score = scoring_system.sample_score(HeldDiceText)
+                if scoring_system.sample_score(Dice_list) > 0 then
+                    local potential_score = scoring_system.sample_score(Dice_list)
                     addDebugMessage("Potential score: " .. potential_score)
                 end
             end
@@ -236,9 +261,9 @@ function love.keypressed(key, scancode, isrepeat)
             die.held = false
             table.insert(scored_val,die.val)
         end
-        scoring_system.add_score(HeldDiceText)
         roll_and_reset()
         HeldDiceText = {0,0,0,0,0,0}
+        debug_messages = {}
         return
     end
 
@@ -250,15 +275,16 @@ function love.keypressed(key, scancode, isrepeat)
             die.held = false
             table.insert(scored_val_pass,die.val)
         end
-        scoring_system.add_score(HeldDiceText)
-        pass_round()
+        roll_and_reset("pass")
         HeldDiceText = {0,0,0,0,0,0}
+        debug_messages = {}
         return  -- Important: exit after handling
     end
     if key == "x" then
         addDebugMessage("New game: resetting score and dice")
         scoring_system.new_game()
         HeldDiceText = {0,0,0,0,0,0}
+        debug_messages = {}
         for _, die in ipairs(Dice_list) do
             die.state = "free"
             die.held = false
@@ -360,7 +386,7 @@ function love.draw()
 
     -- Draw dice first
     for _,die in ipairs(Dice_list) do
-        if die.state ~= "locked" then
+        if die.state ~= "empty" then
             local text_colour = ColourInventory.rgb_colour("purple_text")
             local die_border_colour = ColourInventory.rgb_colour("purple_border")
             local die_colour1 = ColourInventory.rgb_colour("cream_die")
